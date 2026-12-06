@@ -205,6 +205,9 @@ object Store {
     fun setLog(c: Context, v: String) = p(c).edit().remove("log").putString("log2", v).apply()
 
     // ---------- AI স্বয়ংক্রিয় চ্যাট: নিয়ম না মিললে প্রতিষ্ঠানের তথ্য থেকে AI উত্তর দেয় ----------
+    // কলের তথ্যের কার্ড দেখানো চালু/বন্ধ (ডিফল্ট চালু); বন্ধ থাকলেও কলের গোনা চলে
+    fun callInfoOn(c: Context) = p(c).getBoolean("call_info_on", true)
+    fun setCallInfoOn(c: Context, v: Boolean) = p(c).edit().putBoolean("call_info_on", v).apply()
     fun aiOn(c: Context) = p(c).getBoolean("ai_on", false)
     fun setAiOn(c: Context, v: Boolean) = p(c).edit().putBoolean("ai_on", v).apply()
     fun aiProvider(c: Context) = p(c).getString("ai_prov", "auto") ?: "auto"

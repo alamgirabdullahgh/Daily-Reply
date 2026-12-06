@@ -947,6 +947,23 @@ class MainActivity : Activity() {
         aiCard.addView(aiRow)
         addSide(aiCard, 16)
 
+        // কলের তথ্য: কল এলে ওই নম্বরের তথ্য দেখানো চালু/বন্ধ
+        val ciCard = card()
+        val ciRow = LinearLayout(this)
+        ciRow.orientation = LinearLayout.HORIZONTAL
+        ciRow.gravity = Gravity.CENTER_VERTICAL
+        val ciCol = LinearLayout(this)
+        ciCol.orientation = LinearLayout.VERTICAL
+        ciCol.addView(tv("কলের তথ্য", 16f, bold = true))
+        ciCol.addView(tv("কল এলে ওই নম্বরের নাম, ঠিকানা ও কতবার ফোন করেছে দেখায়", 12f, mute))
+        ciRow.addView(ciCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        ciRow.addView(sw(Store.callInfoOn(c)) { v ->
+            Store.setCallInfoOn(c, v)
+            if (!v) CallCard.hide(c)
+        })
+        ciCard.addView(ciRow)
+        addSide(ciCard, 14)
+
         // যোগাযোগ: মেসেজে দেওয়া নাম/নম্বর/ঠিকানা ও মেসেজ-ফোনের গোনা
         val ctCard = card()
         val ctRow = LinearLayout(this)

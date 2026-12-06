@@ -21,6 +21,7 @@ class Person(
 object Contacts {
     private const val KP = "ct_people"
     private const val KC = "ct_cnt"
+    private const val KN = "ct_numcalls" // নম্বর ধরে আলাদা ফোন-গোনা: {phoneKey: {n, t}}
     private const val MAXC = 3000
 
     private fun load(c: Context): ArrayList<Person> {
@@ -167,7 +168,7 @@ object Contacts {
             if (s.isEmpty()) return
             val ak = (Store.grp(pkg) ?: pkg) + "|" + s.lowercase()
             val p = byAlias(c, ak) ?: ContactsParse.senderPhone(s)?.let { findByPhone(c, it) } ?: return
-            CallCard.incoming(c, p.id, "অ্যাপ কল")
+            CallCard.incoming(c, p.id, "অ্যাপ কল", ContactsParse.senderPhone(s))
             return
         }
         if (text.isBlank() || sender.isBlank()) return
@@ -198,6 +199,31 @@ object Contacts {
         p.calls += 1
         p.lastCall = System.currentTimeMillis()
         save(c, list)
+    }
+
+    // এই একটি নম্বরে কতবার ফোন এসেছে (এবারসহ হবে, addNumCall-এর পরে ডাকলে)।
+    // আগের (নম্বর-আলাদা না থাকার) গোনা: ব্যক্তির একটাই নম্বর হলে তার পুরনো গোনা থেকেই শুরু হয়।
+    @Synchronized
+    fun addNumCall(c: Context, id: String, phone: String): Int {
+        val k = ContactsParse.phoneKey(phone)
+        if (k.length < 7) return 0
+        val o = try { JSONObject(Store.sp(c).getString(KN, "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
+        val old = o.optJSONObject(k)
+        val base = if (old != null) old.optInt("n") else {
+            val p = load(c).firstOrNull { it.id == id }
+            if (p != null && p.phones.size == 1) p.calls else 0
+        }
+        val n = base + 1
+        o.put(k, JSONObject().put("n", n).put("t", System.currentTimeMillis()))
+        Store.sp(c).edit().putString(KN, o.toString()).apply()
+        return n
+    }
+
+    @Synchronized
+    fun numCalls(c: Context, phone: String): Int {
+        val k = ContactsParse.phoneKey(phone)
+        val o = try { JSONObject(Store.sp(c).getString(KN, "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
+        return o.optJSONObject(k)?.optInt("n") ?: 0
     }
 
     // ধাপ ২ (কল): নম্বর ধরে ফোনের সংখ্যা বাড়ায়
@@ -233,6 +259,6 @@ object Contacts {
 
     @Synchronized
     fun clear(c: Context) {
-        Store.sp(c).edit().remove(KP).remove(KC).apply()
+        Store.sp(c).edit().remove(KP).remove(KC).remove(KN).apply()
     }
 }

@@ -15,7 +15,7 @@ class CallReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION")
                 val num = i.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER) ?: return
                 val p = Contacts.findByPhone(c, num) ?: return
-                CallCard.incoming(c, p.id, "ফোন কল")
+                CallCard.incoming(c, p.id, "ফোন কল", num)
             }
             TelephonyManager.EXTRA_STATE_IDLE -> CallCard.hide(c)
         }

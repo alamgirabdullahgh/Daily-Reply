@@ -27,20 +27,26 @@ object CallCard {
     private const val NID = 7301
     private val main = Handler(Looper.getMainLooper())
     private var view: View? = null
-    private var lastId = ""
+    private var lastId = "" // ব্যক্তি + নম্বর
     private var lastT = 0L
 
     // একই কলের জন্য দুবার সিস্টেম-সংকেত আসে: ৩০ সেকেন্ডের মধ্যে একই ব্যক্তির জন্য সংখ্যা একবারই বাড়ে
-    fun incoming(c: Context, id: String, via: String) {
+    // phone = যে নম্বরে কল এসেছে (জানা থাকলে); কার্ডে শুধু সেই নম্বরই দেখায়, ব্যক্তির বাকি নম্বর নয়
+    fun incoming(c: Context, id: String, via: String, phone: String? = null) {
         val app = c.applicationContext
         main.post {
             try {
                 val now = System.currentTimeMillis()
-                if (!(id == lastId && now - lastT < 30000L)) Contacts.addCall(app, id)
-                lastId = id
+                val key = id + "|" + (phone?.let { ContactsParse.phoneKey(it) } ?: "")
+                if (!(key == lastId && now - lastT < 30000L)) {
+                    if (phone != null) Contacts.addNumCall(app, id, phone) // আগে, যাতে পুরনো গোনা থেকে শুরু করা যায়
+                    Contacts.addCall(app, id)
+                }
+                lastId = key
                 lastT = now
+                if (!Store.callInfoOn(app)) return@post // সাইডবারে বন্ধ: কার্ড দেখায় না (গোনা চলে)
                 val p = Contacts.byId(app, id) ?: return@post
-                show(app, p, via)
+                show(app, p, via, phone)
             } catch (e: Exception) {
                 Store.ev(app, "কল-কার্ড ব্যর্থ: ${e.javaClass.simpleName} ${e.message}")
             }
@@ -58,22 +64,25 @@ object CallCard {
         }
     }
 
-    private fun lines(c: Context, p: Person): Triple<String, String, String> {
+    private fun lines(c: Context, p: Person, phone: String?): Triple<String, String, String> {
         val name = if (p.name.isNotBlank()) p.name else (p.aliases.firstOrNull()?.substringAfter("|") ?: "নাম নেই")
-        val ph = if (p.phones.isEmpty()) "নম্বর নেই" else p.phones.joinToString(", ")
+        // শুধু যে নম্বরে কল এসেছে সেটা (সংরক্ষিত রূপে); নম্বর জানা না থাকলে (অ্যাপ কলে নাম ধরে মিললে) কোনো নম্বর দেখায় না
+        val ph = if (phone == null) "অ্যাপ কল (নম্বর জানা নেই)"
+        else (p.phones.firstOrNull { ContactsParse.phoneKey(it) == ContactsParse.phoneKey(phone) } ?: phone)
         val ad = if (p.addr.isBlank()) "ঠিকানা নেই" else p.addr
         return Triple(name, ph, ad)
     }
 
-    private fun stats(c: Context, p: Person): String {
+    private fun stats(c: Context, p: Person, phone: String?): String {
         val lm = Contacts.lastMsg(c, p)
         val t = if (lm > 0) " · শেষ মেসেজ " + SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(lm)) else ""
-        return "এবারসহ ফোন " + p.calls + " বার · মেসেজ " + Contacts.msgCount(c, p) + " বার" + t
+        val calls = if (phone != null) Contacts.numCalls(c, phone).takeIf { it > 0 } ?: p.calls else p.calls // এই নম্বরের নিজের গোনা
+        return "এবারসহ এই নম্বরে ফোন " + calls + " বার · মেসেজ " + Contacts.msgCount(c, p) + " বার" + t
     }
 
-    private fun show(c: Context, p: Person, via: String) {
-        val (name, ph, ad) = lines(c, p)
-        val st = stats(c, p)
+    private fun show(c: Context, p: Person, via: String, phone: String?) {
+        val (name, ph, ad) = lines(c, p, phone)
+        val st = stats(c, p, phone)
         if (Settings.canDrawOverlays(c)) {
             hideViewOnly(c)
             val dm = c.resources.displayMetrics
