@@ -142,7 +142,49 @@ object Contacts {
         return true
     }
 
-    fun onNotification(c: Context, pkg: String, n: Notification, catchUp: Boolean) {
+    // যে কলের নোটিফিকেশনের কার্ড দেখানো হয়েছে (একই নোটিফিকেশন হালনাগাদ হলে আবার দেখায় না; মুছে গেলে কার্ড সরে যায়)
+    private val carded = HashSet<String>()
+
+    fun callGone(c: Context, key: String) {
+        val had = synchronized(carded) { carded.remove(key) }
+        if (had) CallCard.hide(c)
+    }
+
+    // ফোনের কন্টাক্টে (অনুমতি থাকলে) এই নামের নম্বর; ব্যক্তি জমা থাকলে তার নম্বরের সাথে মিললে সেটাই
+    fun numberForName(c: Context, name: String, p: Person?): String? {
+        ContactsParse.senderPhone(name)?.let { return it }
+        val own = p?.phones?.singleOrNull()
+        try {
+            if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return own
+            val out = LinkedHashSet<String>()
+            c.contentResolver.query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " = ?", arrayOf(name), null
+            )?.use { cur ->
+                while (cur.moveToNext()) cur.getString(0)?.let { out.add(it) }
+            }
+            if (out.isEmpty()) return own
+            val mine = p?.phones?.firstOrNull { x -> out.any { ContactsParse.phoneKey(it) == ContactsParse.phoneKey(x) } }
+            return mine ?: out.first()
+        } catch (e: Exception) {
+            return own
+        }
+    }
+
+    // ফোনের কন্টাক্টে এই নম্বরের নাম (অনুমতি থাকলে)
+    fun nameForNumber(c: Context, phone: String): String? {
+        try {
+            if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+            val uri = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(phone))
+            c.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { cur ->
+                if (cur.moveToFirst()) return cur.getString(0)?.takeIf { it.isNotBlank() }
+            }
+        } catch (e: Exception) {}
+        return null
+    }
+
+    fun onNotification(c: Context, pkg: String, n: Notification, catchUp: Boolean, key: String? = null) {
         if (catchUp || pkg == c.packageName) return
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val l = pkg.lowercase()
@@ -163,12 +205,14 @@ object Contacts {
             }
         }
         if (call) {
-            // WhatsApp/অন্য অ্যাপের ইনকামিং কল: প্রেরকের নাম ধরে মিলিয়ে কার্ড দেখায়
+            // WhatsApp, Messenger, Business Suite ও অন্য যেকোনো অ্যাপের কল: নাম আসে কলের নিজের আইডি থেকে; চেনা না হলেও কার্ড দেখায়
             val s = sender.trim()
             if (s.isEmpty()) return
+            if (key != null && !synchronized(carded) { carded.add(key) }) return
             val ak = (Store.grp(pkg) ?: pkg) + "|" + s.lowercase()
-            val p = byAlias(c, ak) ?: ContactsParse.senderPhone(s)?.let { findByPhone(c, it) } ?: return
-            CallCard.incoming(c, p.id, "অ্যাপ কল", ContactsParse.senderPhone(s))
+            val p = byAlias(c, ak) ?: ContactsParse.senderPhone(s)?.let { findByPhone(c, it) }
+            val phone = numberForName(c, s, p)
+            CallCard.incomingApp(c, p, s, phone, (Store.family(pkg) ?: "অ্যাপ") + " কল")
             return
         }
         if (text.isBlank() || sender.isBlank()) return

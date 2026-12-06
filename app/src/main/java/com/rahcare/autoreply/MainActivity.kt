@@ -909,6 +909,9 @@ class MainActivity : Activity() {
         if (a11yOn()) Store.sp(this).edit().remove("try_a11y").apply()
         if (!ok) missing.add(gate("নোটিফিকেশন অ্যাক্সেস দিন", "notif", Store.sp(this).getBoolean("try_notif", false), Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         if (!a11yOn()) missing.add(gate("Accessibility চালু করুন", "a11y", Store.sp(this).getBoolean("try_a11y", false), Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            missing.add(ghost("কন্টাক্টের অনুমতি (কলে নম্বর/নাম)", warn) { requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 71) })
+        }
         if (!free) missing.add(ghost("ব্যাটারি সেভার বাদ দিন", warn) {
             try {
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))

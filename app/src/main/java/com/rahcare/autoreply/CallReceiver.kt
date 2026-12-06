@@ -14,8 +14,9 @@ class CallReceiver : BroadcastReceiver() {
                 // প্রথম সংকেতে নম্বর থাকে না; নম্বর-সহ সংকেতেই কাজ হয়
                 @Suppress("DEPRECATION")
                 val num = i.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER) ?: return
-                val p = Contacts.findByPhone(c, num) ?: return
-                CallCard.incoming(c, p.id, "ফোন কল", num)
+                val p = Contacts.findByPhone(c, num)
+                if (p != null) CallCard.incoming(c, p.id, "ফোন কল", num)
+                else CallCard.incomingApp(c, null, Contacts.nameForNumber(c, num) ?: "অচেনা নম্বর", num, "ফোন কল")
             }
             TelephonyManager.EXTRA_STATE_IDLE -> CallCard.hide(c)
         }

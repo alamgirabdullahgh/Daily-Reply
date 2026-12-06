@@ -56,6 +56,8 @@ object CallCard {
     fun hide(c: Context) {
         val app = c.applicationContext
         main.post {
+            autoHideTask?.let { main.removeCallbacks(it) }
+            autoHideTask = null
             try {
                 view?.let { v -> app.getSystemService(WindowManager::class.java).removeView(v) }
             } catch (e: Exception) {}
@@ -82,7 +84,49 @@ object CallCard {
 
     private fun show(c: Context, p: Person, via: String, phone: String?) {
         val (name, ph, ad) = lines(c, p, phone)
-        val st = stats(c, p, phone)
+        render(c, name, ph, ad, via + " · " + stats(c, p, phone), 0L)
+    }
+
+    // অ্যাপের (WhatsApp, Messenger, Business Suite…) বা অচেনা ফোন-নম্বরের কল: নাম আসে কলের নিজের আইডি/নোটিফিকেশন থেকে,
+    // নম্বর জানা গেলে শুধু সেটাই; ব্যক্তি আগে থেকে জমা থাকলে তার ঠিকানা ও গোনাও
+    fun incomingApp(c: Context, p: Person?, callerName: String, phone: String?, via: String) {
+        val app = c.applicationContext
+        main.post {
+            try {
+                if (phone != null) Contacts.addNumCall(app, p?.id ?: "", phone)
+                if (p != null) Contacts.addCall(app, p.id)
+                if (!Store.callInfoOn(app)) return@post
+                val cur = p?.let { Contacts.byId(app, it.id) }
+                val ph = phone ?: "নম্বর জানা নেই"
+                val calls = if (phone != null) Contacts.numCalls(app, phone) else 0
+                val callTxt = if (phone != null && calls > 0) " · এবারসহ এই নম্বরে ফোন $calls বার" else ""
+                if (cur != null) {
+                    val ad = if (cur.addr.isBlank()) "ঠিকানা নেই" else cur.addr
+                    val lm = Contacts.lastMsg(app, cur)
+                    val t = if (lm > 0) " · শেষ মেসেজ " + SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(lm)) else ""
+                    render(app, callerName, ph, ad, via + callTxt + " · মেসেজ " + Contacts.msgCount(app, cur) + " বার" + t, 120000L)
+                } else {
+                    render(app, callerName, ph, null, via + callTxt + " · যোগাযোগে জমা নেই", 120000L)
+                }
+            } catch (e: Exception) {
+                Store.ev(app, "কল-কার্ড ব্যর্থ: ${e.javaClass.simpleName} ${e.message}")
+            }
+        }
+    }
+
+    private var autoHideTask: Runnable? = null
+    private fun scheduleHide(c: Context, ms: Long) {
+        autoHideTask?.let { main.removeCallbacks(it) }
+        autoHideTask = null
+        if (ms <= 0L) return
+        val app = c.applicationContext
+        val t = Runnable { hide(app) }
+        autoHideTask = t
+        main.postDelayed(t, ms)
+    }
+
+    private fun render(c: Context, name: String, ph: String, ad: String?, st: String, autoHideMs: Long) {
+        scheduleHide(c, autoHideMs)
         if (Settings.canDrawOverlays(c)) {
             hideViewOnly(c)
             val dm = c.resources.displayMetrics
@@ -113,7 +157,7 @@ object CallCard {
             top.addView(x)
             card.addView(top)
             card.addView(tv("📞 $ph", 16f, Color.parseColor("#5CC9BC"), true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(6) })
-            card.addView(tv("📍 $ad", 16f, Color.parseColor("#EAF2F3")), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(4) })
+            if (ad != null) card.addView(tv("📍 $ad", 16f, Color.parseColor("#EAF2F3")), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(4) })
             card.addView(tv(st, 13f, Color.parseColor("#8FA3A8")), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = d(8) })
             val wrap = FrameLayout(c)
             wrap.setPadding(d(10), 0, d(10), 0)
@@ -133,7 +177,7 @@ object CallCard {
         // ভেসে ওঠার অনুমতি নেই: বড় নোটিফিকেশন
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, "কলের সময় যোগাযোগের তথ্য", NotificationManager.IMPORTANCE_HIGH))
-        val body = "📞 $ph\n📍 $ad\n$st"
+        val body = "📞 $ph" + (if (ad != null) "\n📍 $ad" else "") + "\n$st"
         val n = android.app.Notification.Builder(c, CH)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle(name)

@@ -20,6 +20,11 @@ class ReplyService : NotificationListenerService() {
         Store.stamp(applicationContext, "proc")
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        // কলের নোটিফিকেশন চলে গেলে (ধরা/কাটা/শেষ) কার্ডও সরে যায়
+        try { Contacts.callGone(applicationContext, sbn.key) } catch (e: Exception) {}
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val c = applicationContext
         if (Store.family(sbn.packageName) != null) {
@@ -30,7 +35,7 @@ class ReplyService : NotificationListenerService() {
             Store.ev(c, "নোটিফিকেশন এসেছে: ${sbn.packageName} reply-বাটন=$ra তৈরি=${tf.format(Date(sbn.postTime))} এখন=${tf.format(Date())} স্ক্রিন-চালু=${pm.isInteractive} ডজ=${pm.isDeviceIdleMode}")
         }
         // যোগাযোগ: উত্তর-সুইচ চালু/বন্ধ যাই হোক, মেসেজ ও কলের নোটিফিকেশন থেকে তথ্য জমা ও গোনা
-        try { Contacts.onNotification(c, sbn.packageName, sbn.notification, false) } catch (e: Exception) { Store.ev(c, "যোগাযোগ ব্যর্থ: ${e.javaClass.simpleName}") }
+        try { Contacts.onNotification(c, sbn.packageName, sbn.notification, false, sbn.key) } catch (e: Exception) { Store.ev(c, "যোগাযোগ ব্যর্থ: ${e.javaClass.simpleName}") }
         // উত্তর পাঠানোর সময় সিপিইউ যেন ঘুমিয়ে না পড়ে
         var wl: PowerManager.WakeLock? = null
         try {
